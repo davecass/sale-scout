@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sale Scout</title>
+<meta name="claude:search" content="A personal sale tracker for specific products. You keep a list of things you buy, set a good price for each, and pick nearby stores by ZIP code and travel distance, see the best price for each product in a compact list grouped by category, with a buy now flag on the deals, open one for every store's price, with a buy now or wait verdict, a check prices button, price history, prices typed in by hand and a shopping trip list. The list can be copied to another device. It looks like a corner market, in royal blue with a pink and white striped awning, rounded cards and a small drawing for each kind of product. Also called a price watch list, deal tracker or grocery sale finder.">
+<meta name="description" content="Track sales on the exact products you buy, at the stores you pick.">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2443a6">
+<meta name="apple-mobile-web-app-title" content="Sale Scout">
+<meta name="application-name" content="Sale Scout">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e1e9fd,#0e1733);--ink:light-dark(#14234f,#edf1ff);--soft:light-dark(#46557f,#b1bee6);--tag:light-dark(#fff,#1a2750);--pale:light-dark(#eff3fe,#26366a);--line:light-dark(#e1e9fd,#31427a);--rail:light-dark(#c5d3f8,#3b4e8c);--blue:light-dark(#2443a6,#a9bfff);--onblue:light-dark(#fff,#0e1733);--sun:#ffd25e;--dark:#14234f;--price:light-dark(#b8215a,#ff9fc4);--red:light-dark(#b3240f,#ffa08c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Lilita One","Arial Rounded MT Bold",sans-serif;font-weight:400;line-height:1.1;margin:0}
+p{margin:0}
+.band{padding:28px max(16px,calc((100vw - 860px)/2))}
+button{font:800 16px/1 Nunito,system-ui,sans-serif;min-height:46px;padding:0 18px;border-radius:23px;border:2px solid var(--blue);background:transparent;color:var(--blue);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--blue);color:var(--onblue)}
+button.sun{background:var(--sun);border-color:var(--sun);color:var(--dark)}
+button.quiet{border-color:transparent;padding:0 10px;text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#2443a6;color:#fff;padding-block:16px!important}
+header h1{font-size:34px}
+header .row{justify-content:space-between}
+#awning{height:60px;background:linear-gradient(#0003,#0003) top/100% 8px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='60'%3E%3Cpath fill='%23f0568c' d='M0 0h42v38a21 21 0 0 1-42 0z'/%3E%3Cpath fill='%23fff' d='M42 0h42v38a21 21 0 0 1-42 0z'/%3E%3C/svg%3E") repeat-x}
+#top{padding-block:14px 0!important;display:grid;gap:14px}
+#top .row{justify-content:space-between}
+#top .row>div,#where{flex:1 1 190px}
+#finding{font-size:clamp(30px,6vw,40px)}
+#checked,#where{color:var(--soft)}
+#near{border-top:2px solid var(--rail);padding-top:12px}
+</style>
+<header class="band"><div class="row"><h1>Sale Scout</h1><button class="sun" id="add">Add product</button></div></header>
+<div id="awning" aria-hidden="true"></div>
+<section class="band" id="top">
+  <div class="row" id="chk"><div><h2 id="finding" aria-live="polite">Loading your list…</h2><p id="checked"></p></div><button class="main" id="check">Check prices</button></div>
+  <div class="row" id="near"><p id="where"></p><button id="pick">Choose stores</button></div>
+</section>
+
+<style>
+.band.list{padding-top:20px;padding-bottom:36px}
+#fbox{display:grid;gap:5px;font-weight:600;max-width:420px;margin-bottom:8px}
+#find{font:16px Nunito,sans-serif;height:46px;padding:0 12px;border:2px solid var(--soft);border-radius:23px;background:var(--tag);color:var(--ink);width:100%}
+@media(max-width:600px){#fbox{max-width:none}}
+.group{font-size:25px;padding:18px 0 10px}
+.cards{background:var(--tag);border-radius:20px}
+.cards.buy{background:none;display:grid;gap:10px}
+.item{padding:0 16px}
+.cards.buy .item{background:var(--tag);border-radius:20px}
+.cards:not(.buy) .item+.item{border-top:2px solid var(--line)}
+.item h3{font:inherit;margin:0}
+.item .line{all:unset;box-sizing:border-box;cursor:pointer;width:100%;padding:12px 0;display:grid;grid-template-columns:56px minmax(0,1fr) auto 12px;gap:0 12px;align-items:center;border-radius:12px}
+.item .line:focus-visible{outline:3px solid var(--red);outline-offset:-2px}
+#order{display:flex;background:var(--rail);border-radius:23px;padding:3px;max-width:420px;margin-top:12px}
+#order button{flex:1 1 auto;min-height:44px;padding:0 8px;border:0;border-radius:21px;color:var(--ink);font-size:15px}
+#order button[aria-pressed=true]{background:var(--tag)}
+@media(max-width:600px){#order{max-width:none}}
+.end{display:grid;justify-items:end;gap:5px}
+.flag{background:var(--sun);color:var(--dark);font:800 14px/1 Nunito,sans-serif;padding:6px 10px 6px 18px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,9px 50%);white-space:nowrap}
+.pic{width:56px;height:56px;border-radius:50%;background:#ffd3e1}.buy .pic{background:var(--sun)}
+.pic svg{display:block;width:100%;height:100%}
+.n,.w{display:block}
+.n{font:800 18px/1.2 Nunito,sans-serif}
+.w{font-size:15px;line-height:1.3;color:var(--soft)}
+.c{font:400 28px/1 "Lilita One","Arial Rounded MT Bold",sans-serif;white-space:nowrap}
+.buy .c{color:var(--price)}
+.c.none{font:600 15px Nunito,sans-serif;color:var(--soft)}
+.v{width:9px;height:9px;border:solid var(--soft);border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg)}
+.line[aria-expanded=true] .v{transform:translateY(2px) rotate(225deg)}
+@media(hover:hover){.item .line:hover .n{text-decoration:underline;text-underline-offset:3px}}
+@media(min-width:760px){.item .line{gap:0 18px}.c{font-size:32px}.n{font-size:20px}}
+.more{padding:2px 0 18px}
+.more>.row{margin-top:14px}
+@media(max-width:480px){.more>.row{gap:6px}.more>.row button{padding:0 10px;font-size:15px}.more>.row .quiet{padding:0 4px}}
+.sub{color:var(--soft)}
+.verdict{font-size:19px;font-weight:600;margin-top:10px;max-width:60ch}
+.verdict b{background:var(--sun);color:var(--dark);padding:2px 11px;border-radius:14px;font-weight:800}
+.verdict.wait b{background:var(--rail);color:var(--ink)}
+.shelf{margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,45%),1fr));gap:8px}
+.tag{background:var(--pale);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1.35}
+.tag h3{font:800 16px/1.2 Nunito,sans-serif}
+.tag .price{font:400 32px/1.1 "Lilita One","Arial Rounded MT Bold",sans-serif;white-space:nowrap}
+.tag .price small{font:600 15px Nunito,sans-serif}
+.tag .none{font:400 19px/1.15 "Lilita One","Arial Rounded MT Bold",sans-serif;color:var(--soft);padding:8px 0}
+.tag.best{background:var(--sun);color:var(--dark);--soft:#4a4a22}
+.tag a{color:inherit;margin-top:auto;padding-top:8px}
+.tag p.note{color:var(--soft);font-size:14px}
+.item details{margin-top:14px}
+summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center;gap:8px}
+summary::before{content:"+";font-size:20px}details[open] summary::before{content:"–"}
+.h{display:grid;grid-template-columns:88px minmax(0,1fr) 56px;gap:10px;align-items:center;padding:4px 0;font-size:15px}
+.bar{background:var(--rail);border-radius:8px;padding:3px 8px;white-space:nowrap}
+.bar.low{background:var(--sun);color:var(--dark)}
+.h span:last-child{text-align:right;font-weight:600}
+.empty{padding:40px 0;max-width:46ch}
+</style>
+<main class="band list"><label id="fbox" for="find" hidden>Find a product<input type="search" id="find" autocomplete="off"></label><div id="order" role="group" aria-label="Order of the list" hidden><button data-by="cat">By category</button><button data-by="az">A to Z</button><button data-by="deals">Deals first</button></div><div id="items"></div></main>
+
+<style>
+#trip{background:light-dark(#ffd25e,#1a2750);margin-top:12px}#trip button{border-color:var(--ink);color:var(--ink)}
+#trip h2{font-size:32px;margin-bottom:6px}
+#stops{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px 32px;margin-top:14px}
+#stops h3{font-size:24px;margin:10px 0 4px}
+#stops label{display:flex;gap:12px;align-items:center;min-height:48px;cursor:pointer}
+#stops input{width:24px;height:24px;accent-color:#2443a6;flex:none}
+#stops input:checked+span{text-decoration:line-through;opacity:.65}
+</style>
+<section class="band" id="trip">
+  <h2>Shopping trip</h2>
+  <p id="tripnote"></p>
+  <div id="stops"></div>
+  <p class="row" style="margin-top:12px"><button id="clear" hidden>Clear picked up items</button></p>
+</section>
+
+<style>
+#more{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;color:var(--soft);padding-block:18px 28px!important;font-size:15px}
+#more p{flex:1 1 220px}
+textarea{font:15px/1.4 ui-monospace,monospace;width:100%;height:110px;padding:10px 12px;border:2px solid var(--soft);border-radius:12px;background:var(--tag);color:var(--ink);resize:vertical}
+input[type=date]{font:16px Nunito,sans-serif;height:46px;padding:0 12px;border:2px solid var(--soft);border-radius:12px;background:var(--tag);color:var(--ink);width:100%}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+form ol{margin:0;padding-left:22px;display:grid;gap:9px;font-size:15px}
+form a{color:var(--blue)}
+form code{background:var(--pale);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.msg{font-weight:700}.msg:empty{display:none}
+form h3{font-size:21px;margin-top:6px}
+</style>
+<footer class="band" id="more"><p id="where-kept"></p><div class="row"><button class="quiet" id="mv-open">Move my list</button><button class="quiet" id="hp-open" hidden>Price lookup setup</button></div></footer>
+<dialog id="mv" aria-labelledby="mvt"><form id="mvf" novalidate>
+  <h2 id="mvt">Move my list</h2>
+  <p>Copies your products, stores and saved prices to another device or another copy of Sale Scout.</p>
+  <h3>From here</h3>
+  <label class="f" for="mv-out">This list<textarea id="mv-out" readonly></textarea></label>
+  <p><button type="button" class="main" id="mv-copy">Copy my list</button></p>
+  <h3>To here</h3>
+  <label class="f" for="mv-in">Paste a list<textarea id="mv-in" autocomplete="off" spellcheck="false"></textarea><span>Products you already have here stay. If the same product is in both, the pasted one is used.</span></label>
+  <p class="msg" id="mv-msg" role="status"></p>
+  <div class="row"><button type="submit">Add this list</button><button type="button" class="quiet" data-close>Close</button></div>
+</form></dialog>
+<dialog id="pr" aria-labelledby="prt"><form id="prf" novalidate>
+  <h2 id="prt">Add a price</h2><p id="pr-for" class="sub"></p>
+  <label class="f" for="pr-store">Store<select id="pr-store"></select></label>
+  <div class="two"><label class="f" for="pr-total">You pay<input type="text" id="pr-total" inputmode="decimal" autocomplete="off" placeholder="7.00"></label>
+  <label class="f" for="pr-qty">For how many<input type="text" id="pr-qty" inputmode="numeric" autocomplete="off" value="1"></label></div>
+  <label class="f" for="pr-ends">Sale ends, if you know<input type="date" id="pr-ends"></label>
+  <p class="msg" id="pr-err" role="alert" style="color:var(--red)"></p>
+  <div class="row"><button class="main" type="submit">Save price</button><button type="button" data-close>Cancel</button></div>
+</form></dialog>
+<dialog id="hp" aria-labelledby="hpt"><form id="hpf" novalidate>
+  <h2 id="hpt">Price lookup setup</h2>
+  <p>Check prices and Find stores need a small helper of your own, so your Claude API key stays private. Setup is once. Cloudflare’s free plan is enough, and Anthropic charges your key a small amount for each search.</p>
+  <ol>
+    <li>Get an API key at <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>. Set a monthly spending limit there.</li>
+    <li>In <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>, open Workers &amp; Pages and create a Worker named <code>sale-scout</code>. Deploy it, then choose Edit code.</li>
+    <li>Replace all of its code with the helper code, then Deploy. <button type="button" id="hp-code" style="margin:6px 0">Copy helper code</button></li>
+    <li>In the Worker’s Settings, under Variables and Secrets, add two secrets: <code>ANTHROPIC_API_KEY</code> with your key, and <code>APP_PASSCODE</code> with a passcode you make up. Deploy again.</li>
+    <li>Put the Worker’s address and the same passcode here.</li>
+  </ol>
+  <label class="f" for="hp-url">Worker address<input type="text" id="hp-url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://sale-scout.yourname.workers.dev"></label>
+  <label class="f" for="hp-pass">Passcode<input type="text" id="hp-pass" autocomplete="off" autocapitalize="off" spellcheck="false"><span>Kept on this device only. Never put your API key here.</span></label>
+  <p class="msg" id="hp-msg" role="status"></p>
+  <div class="row"><button class="main" type="submit">Test and connect</button><button type="button" data-close>Close</button><button type="button" class="quiet" id="hp-off">Disconnect</button></div>
+</form></dialog>
+<style>
+dialog{border:0;border-radius:22px;padding:0;width:min(520px,calc(100vw - 24px));max-height:92vh;overflow:auto;background:var(--tag);color:var(--ink)}
+dialog::backdrop{background:#000a}
+form{padding:24px;display:grid;gap:16px}
+form h2{font-size:30px}
+form label.f{display:grid;gap:5px;font-weight:600}
+form label.f span{font-weight:400;color:var(--soft);font-size:15px}
+form input[type=text],form select{font:16px Nunito,sans-serif;height:46px;padding:0 12px;border:2px solid var(--soft);border-radius:12px;background:var(--tag);color:var(--ink);width:100%}
+fieldset{border:0;padding:0;margin:0}legend{font-weight:600;padding:0 0 4px}
+fieldset label{display:inline-flex;gap:8px;align-items:center;min-height:44px;margin-right:18px}
+fieldset input{width:20px;height:20px;accent-color:#2443a6}
+#err{color:var(--red);font-weight:600}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 18px;border-radius:24px;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 32px)}
+#toast button{color:inherit;border-color:currentColor}
+</style>
+<style>
+#sd{width:min(640px,calc(100vw - 24px))}
+#sf{padding-bottom:0}
+#search{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;align-items:end}
+@media(max-width:480px){#search{grid-template-columns:96px minmax(0,1fr)}#search button{grid-column:1/-1}}
+#slist h3{font-size:24px;margin:16px 0 2px}
+#slist label{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:52px;padding:6px 0;border-top:1px solid var(--line);cursor:pointer;line-height:1.3}
+#slist input{width:22px;height:22px;margin:0;accent-color:#2443a6}
+#slist small{font-size:15px;color:var(--soft);display:block}
+#slist summary,#byhand summary{font-size:15px}
+#hand{display:grid;gap:12px;padding-bottom:8px}
+#foot{position:sticky;bottom:0;background:var(--tag);border-top:1.5px solid var(--line);margin:0 -24px;padding:14px 24px}
+#foot p{flex:1 1 60px;font-weight:600}
+#serr{flex:1 0 100%!important;color:var(--red)}#serr:empty{display:none}
+</style>
+<dialog id="sd" aria-labelledby="st">
+  <form id="sf" novalidate>
+    <h2 id="st">Choose your stores</h2>
+    <div id="search">
+      <label class="f" for="z-zip">ZIP code<input type="text" id="z-zip" inputmode="numeric" maxlength="5" autocomplete="off"></label>
+      <label class="f" for="z-rad">How far you’ll travel<select id="z-rad"><option value="3">3 miles</option><option value="5">5 miles</option><option value="10">10 miles</option><option value="15">15 miles</option><option value="25">25 miles</option></select></label>
+      <button class="main" id="z-go" type="submit">Find stores</button>
+    </div>
+    <p id="sstat" role="status"></p>
+    <div id="slist"></div>
+    <p><button type="button" id="z-more" hidden>Search for more stores</button></p>
+    <details id="byhand"><summary>Add a store yourself</summary><div id="hand">
+      <label class="f" for="h-chain">Store name<input type="text" id="h-chain" autocomplete="off" placeholder="Bravo Supermarket"></label>
+      <label class="f" for="h-addr">Street and city<input type="text" id="h-addr" autocomplete="off"></label>
+      <p><button type="button" id="h-add">Add store</button></p></div></details>
+    <div class="row" id="foot"><p id="serr" role="alert"></p><p id="scount"></p><button type="button" id="z-cancel">Cancel</button><button type="button" class="main" id="z-save">Save stores</button></div>
+  </form>
+</dialog>
+<dialog id="dlg" aria-labelledby="ft">
+  <form id="form" novalidate>
+    <h2 id="ft">Add product</h2>
+    <label class="f" for="p-name">Product<input type="text" id="p-name" autocomplete="off" placeholder="Folgers Classic Roast"></label>
+    <label class="f" for="p-size">Exact kind and size<input type="text" id="p-size" autocomplete="off" placeholder="Ground coffee, large can"><span>The more exact this is, the fewer wrong matches you get.</span></label>
+    <label class="f" for="p-goal">Good price for one<input type="text" id="p-goal" inputmode="decimal" autocomplete="off" placeholder="3.00"><span>You get “Buy now” at or below this. Leave it blank if you’re not sure.</span></label>
+    <label class="f" for="p-cat">Category<select id="p-cat"></select></label>
+    <fieldset><legend>Check at</legend><div id="p-stores"></div></fieldset>
+    <p id="err" role="alert"></p>
+    <div class="row"><button class="main" type="submit">Save</button><button type="button" id="cancel">Cancel</button><button type="button" class="quiet" id="del">Remove product</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+
+<script>
+{
+const FIRST=['Publix','Target','Walgreens','Costco'];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const day=(s,o)=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-US',o||{month:'short',day:'numeric'})};
+const money=n=>'$'+Number(n).toFixed(2);
+const priced=o=>o&&o.status!=='none'&&o.status!=='unknown'&&Number(o.each)>0;
+// same day: a found price beats "no deal", which beats "couldn't check"
+const rank=o=>priced(o)?0:o.status==='none'?1:2;
+const SRC=o=>o.source==='seen'?0:o.source==='quick'?2:1;
+let standalone=false,helper=null,db=null,items=null,offers=null,settings=null,editing=null,undo=null,timer,openHist=new Set(),openItems=new Set(),query='',only=null,checking=null;
+
+const picked=()=>settings?.picked||[];
+const chains=()=>[...new Set([...picked()].sort((a,b)=>a.miles-b.miles).map(x=>x.chain))];
+const branch=c=>picked().filter(x=>x.chain===c).sort((a,b)=>a.miles-b.miles)[0];
+const skips=p=>p.skip||(p.stores?FIRST.filter(c=>!p.stores.includes(c)):[]);
+const mi=n=>Number.isFinite(n)?`${n<10?Math.round(n*10)/10:Math.round(n)} mi`:'';
+function look(p){
+  const mine=(offers||[]).filter(o=>o.product===p.id);
+  const now=chains().filter(s=>!skips(p).includes(s)).map(s=>{
+    const o=mine.filter(x=>x.store===s&&x.current!==false).sort((a,b)=>a.date===b.date?rank(a)-rank(b)||SRC(a)-SRC(b):a.date<b.date?1:-1)[0];
+    return{store:s,o,ended:!!(o&&o.ends&&o.ends<today())};
+  });
+  const live=now.filter(n=>priced(n.o)&&!n.ended).sort((a,b)=>a.o.each-b.o.each);
+  const best=live[0],past=mine.filter(priced).sort((a,b)=>a.each-b.each);
+  const goal=Number(p.goal)||0;
+  const state=!now.some(n=>n.o)?'new':!best?'none':!goal?'open':best.o.each<=goal?'buy':'wait';
+  return{now,best,low:past[0],past,goal,state};
+}
+function verdict(p,v){
+  const b=v.best,q=b&&b.o.qty>1?`, when you buy ${esc(b.o.qty)}`:'';
+  if(v.state==='new')return'<b>Not checked yet</b> Prices appear after the next check.';
+  if(v.state==='none')return'<b>No current price</b> Nothing found at the last check.';
+  const at=`${money(b.o.each)} each at ${esc(b.store)}${q}`;
+  if(v.state==='buy')return`<b>Buy now</b> ${at}${b.o.ends?`. Ends ${day(b.o.ends,{weekday:'long',month:'short',day:'numeric'})}`:''}.`;
+  if(v.state==='open')return`<b>Cheapest</b> ${at}.`;
+  const l=v.low;
+  return`<b>Wait</b> Best today is ${at}.${l&&l.each<b.o.each?` ${esc(l.store)} had it for ${money(l.each)} on ${day(l.date)}.`:''}`;
+}
+// one drawing per kind of product, chosen by words in its name, then its size line
+const ART={
+meal:['frozen|ice cream|dinner|entree|steamers|lasagna|pizza|meals?|lean cuisine|stouffer|bowls?','<path d="M18 34h56l-4 38H22z" fill="#2f9e62"/><path d="M46 34h28l-4 38H46z" fill="#26824f"/><rect x="15" y="26" width="62" height="10" rx="4" fill="#fff"/><circle cx="46" cy="54" r="13" fill="#fff"/><path d="M38 55c4-8 12-8 16-1-4 7-12 8-16 1z" fill="#ee5a3a"/>'],
+deo:['deodorant|antiperspirant|right guard|old spice|secret|speed stick|dove men|degree','<rect x="29" y="38" width="34" height="40" rx="5" fill="#1f2a33"/><path d="M29 40v-8c0-18 34-18 34 0v8z" fill="#ee5a3a"/><rect x="29" y="52" width="34" height="9" fill="#fff"/>'],
+coffee:['coffee|folgers|maxwell|k-?cups?|espresso|tea|cocoa','<rect x="24" y="26" width="44" height="50" rx="5" fill="#d8322a"/><path d="M46 26h17a5 5 0 0 1 5 5v40a5 5 0 0 1-5 5H46z" fill="#b3241e"/><rect x="21" y="18" width="50" height="11" rx="4" fill="#3b2a22"/><rect x="24" y="42" width="44" height="17" fill="#ffe9a8"/>'],
+roll:['paper towels?|toilet paper|bath tissue|tissues?|bounty|charmin|napkins?|foil|plastic wrap','<path d="M26 24h40v50c0 9-40 9-40 0z" fill="#fff"/><path d="M26 44h40v8H26zM26 60h40v6H26z" fill="#5fa9d3"/><ellipse cx="46" cy="24" rx="20" ry="8" fill="#dfe8ec"/><ellipse cx="46" cy="24" rx="7" ry="3" fill="#8a6a4b"/>'],
+box:['cereal|cheerios|oats|oatmeal|granola|crackers?|cookies|pasta|spaghetti|rice|flour|sugar|mac','<rect x="25" y="18" width="38" height="58" rx="2" fill="#ee5a3a"/><path d="M63 18l7 5v50l-7 3z" fill="#b93517"/><ellipse cx="44" cy="54" rx="13" ry="8" fill="#fff"/><path d="M31 52h26c0 16-26 16-26 0z" fill="#fff"/><rect x="31" y="26" width="26" height="9" rx="2" fill="#ffe9a8"/>'],
+tube:['toothpaste|colgate|crest|sensodyne|lotion|sunscreen|ointment|shampoo|conditioner','<path d="M29 18h34l-5 46H34z" fill="#fff"/><path d="M31 34h30l-2 16H33z" fill="#2f7fb8"/><rect x="37" y="64" width="18" height="12" rx="3" fill="#ee5a3a"/><rect x="27" y="15" width="38" height="6" rx="2" fill="#dfe8ec"/>'],
+wash:['detergent|tide|gain|laundry|bleach|soap|dawn|cleaner|clorox|lysol|softener|dishwasher|pods','<path d="M26 40c0-8 8-10 12-14h16c8 4 14 10 14 20v26a5 5 0 0 1-5 5H31a5 5 0 0 1-5-5z" fill="#ee5a3a"/><rect x="38" y="14" width="17" height="13" rx="3" fill="#2f7fb8"/><rect x="33" y="50" width="28" height="17" rx="8" fill="#fff"/><rect x="57" y="34" width="5" height="13" rx="2.500" fill="#b93517"/>'],
+dairy:['milk|yogurts?|cream|(?<!peanut )butter|cheese|eggs?|creamer','<path d="M28 38l8-14h20l8 14v39H28z" fill="#fff"/><path d="M46 38h18v39H46z" fill="#dfe8ec"/><rect x="36" y="16" width="20" height="8" rx="1" fill="#2f7fb8"/><path d="M28 50h36v14H28z" fill="#2f7fb8"/>'],
+drink:['juice|soda|coke|coca|pepsi|sprite|water|beer|wine|gatorade|drinks?|lemonade','<path d="M39 14h14v14c8 4 10 9 10 16v28a5 5 0 0 1-5 5H34a5 5 0 0 1-5-5V44c0-7 2-12 10-16z" fill="#f08a24"/><rect x="38" y="11" width="16" height="8" rx="2" fill="#2f9e62"/><rect x="29" y="46" width="34" height="17" fill="#fff"/>'],
+snack:['chips|doritos|lays|pretzels|popcorn|nuts|candy|chocolate|snacks?|jerky','<path d="M27 18l5 4 5-4 5 4 4-4 5 4 5-4 5 4 5-4-3 29 3 29-5-4-5 4-5-4-4 4-5-4-5 4-5-4-5 4 3-29z" fill="#d8322a"/><circle cx="46" cy="47" r="13" fill="#ffcf3f"/>'],
+can:['soup|beans|canned|tuna|tomato|corn|peanut butter|jelly|jam|sauce|salsa|mayo|ketchup|vitamins?','<path d="M26 26h40v44c0 9-40 9-40 0z" fill="#b8c7cd"/><path d="M26 34h40v30c0 8-40 8-40 0z" fill="#d8322a"/><ellipse cx="46" cy="26" rx="20" ry="7" fill="#e6eef1"/><circle cx="46" cy="53" r="9" fill="#fff"/>'],
+fresh:['apples?|bananas?|berries|strawberries|fruit|lettuce|salad|vegetables?|grapes|oranges?|avocados?|onions?|potatoes','<path d="M46 34c-8-7-24-3-24 14 0 14 10 29 18 29 3 0 4-2 6-2s3 2 6 2c8 0 18-15 18-29 0-17-16-21-24-14z" fill="#d8322a"/><path d="M46 34c0-8 2-13 6-17" fill="none" stroke="#6b4a2f" stroke-width="4"/><path d="M50 24c6-9 14-8 18-6-3 7-11 10-18 6z" fill="#2f9e62"/>'],
+meat:['chicken|beef|steak|pork|bacon|sausage|turkey|ham|fish|salmon|shrimp|hot dogs?','<rect x="15" y="28" width="62" height="40" rx="8" fill="#fff"/><path d="M25 48c0-14 18-14 26-12s18 2 18 12-12 14-22 12-22 2-22-12z" fill="#e2574a"/><circle cx="58" cy="47" r="5" fill="#fff"/>'],
+pet:['(dog|cat|pet|puppy|kitten) (food|treats|litter)|purina|friskies|iams|pedigree','<circle cx="32" cy="34" r="8" fill="#8a5a3a"/><circle cx="46" cy="27" r="8" fill="#8a5a3a"/><circle cx="60" cy="34" r="8" fill="#8a5a3a"/><path d="M46 40c12 0 20 14 18 22s-10 6-18 6-16 2-18-6 6-22 18-22z" fill="#8a5a3a"/>'],
+bag:['','<path d="M26 32h40l4 45H22z" fill="#c98e52"/><path d="M46 32h20l4 45H46z" fill="#b2783f"/><path d="M36 38v-8c0-14 20-14 20 0v8" fill="none" stroke="#6b4a2f" stroke-width="4"/>']};
+const CAT={meal:'Frozen foods',deo:'Personal care',tube:'Personal care',coffee:'Drinks',drink:'Drinks',roll:'Paper goods',box:'Pantry',can:'Pantry',wash:'Cleaning and laundry',dairy:'Dairy and eggs',snack:'Snacks',fresh:'Fruit and vegetables',meat:'Meat and fish',pet:'Pets',bag:'Other'};
+const CATS=[...new Set(Object.values(CAT))].sort((a,b)=>(a==='Other')-(b==='Other')||a.localeCompare(b));
+const KINDS=Object.entries(ART).sort(([a],[b])=>(b==='pet')-(a==='pet')).map(([k,[w,d]])=>[w?new RegExp('\\b('+w+')\\b','i'):null,`<svg viewBox="0 0 92 92">${d}</svg>`,CAT[k]]);
+const kind=p=>KINDS.find(([w])=>w?.test(p.name))||KINDS.find(([w])=>w?.test(p.size||''))||KINDS.at(-1);
+const pic=p=>{const k=kind(p);return(p.cat&&k[2]!==p.cat&&KINDS.find(x=>x[2]===p.cat)||k)[1]};
+const cat=p=>CATS.includes(p.cat)?p.cat:kind(p)[2];
+let sortBy='cat';try{sortBy=localStorage.getItem('sale-scout-order')||sortBy}catch{}if(!['cat','az','deals'].includes(sortBy))sortBy='cat';
+const GROUPS={buy:'Buy now',open:'No target price set',wait:'Wait for a better price',none:'No current price',new:'Not checked yet'};
+function item(p,v){
+  const b=v.best,on=openItems.has(p.id),id=esc(p.id);
+  const where=[b?esc(b.store)+(b.o.qty>1?`, when you buy ${esc(b.o.qty)}`:''):'',b&&b.o.ends?`ends ${day(b.o.ends)}`:'',p.trip?'on your trip':''].filter(Boolean).join(', ');
+  return`<article class="item ${v.state}"><h3><button class="line" data-open="${id}" aria-expanded="${on}"><span class="pic" aria-hidden="true">${pic(p)}</span><span><span class="n">${esc(p.name)}</span><span class="w">${where.charAt(0).toUpperCase()+where.slice(1)}</span></span><span class="end">${v.state==='buy'?'<span class="flag">Buy now</span>':''}<span class="c${b?'':' none'}">${b?money(b.o.each):'No price'}</span></span><span class="v" aria-hidden="true"></span></button></h3>${on?`<div class="more"><p class="sub">${esc(p.size)}${v.goal?`${p.size?'. ':''}Good price: ${money(v.goal)}${p.goalSuggested?' (suggested)':''}`:''}</p><p class="verdict ${v.state}">${verdict(p,v)}</p>${v.now.length?`<div class="shelf">${v.now.map(n=>tag(n,v,p)).join('')}</div>`:''}<div class="row"><button class="sun" data-trip="${id}">${p.trip?'Take off trip':'Add to trip'}</button>${v.now.length?`<button data-check="${id}"${checking&&only!==p.id?' disabled':''}>${only===p.id?'Stop checking':'Check this product'}</button>`:''}${v.now.length?`<button data-price="${id}">Add a price</button>`:''}<button class="quiet" data-edit="${id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>${only===p.id?'<p class="sub" role="status" style="margin-top:8px">Searching the web for prices. This can take a minute or two…</p>':''}${hist(p,v)}</div>`:''}</article>`;
+}
+const FIND={Publix:'https://www.publix.com/savings/weekly-ad/view-all?keyword=',Walmart:'https://www.walmart.com/search?q=',Target:'https://www.target.com/s/',Walgreens:'https://www.walgreens.com/q/',Kroger:'https://www.kroger.com/q/',Meijer:'https://www.meijer.com/shopping/search/'};
+const findAt=(c,p)=>FIND[c]?`<a href="${esc(FIND[c]+encodeURIComponent(p.name))}" target="_blank" rel="noopener">Look at ${esc(c)}</a>`:'';
+function tag(n,v,p){
+  const o=n.o,best=v.best&&v.best.store===n.store;
+  if(!o)return`<div class="tag"><h3>${esc(n.store)}</h3><p class="none">Not checked yet</p>${findAt(n.store,p)}</div>`;
+  const link=/^https:\/\//.test(o.url||'')?`<a href="${esc(o.url)}" target="_blank" rel="noopener">See at ${esc(n.store)}</a>`:o.source==='seen'?'':findAt(n.store,p);
+  if(!priced(o))return`<div class="tag"><h3>${esc(n.store)}</h3><p class="none">${o.status==='unknown'?'Couldn’t check':'No deal found'}</p><p class="note">${esc(o.note)}</p>${link}</div>`;
+  return`<div class="tag${best?' best':''}"><h3>${esc(n.store)}</h3><p class="price">${money(o.each)} <small>each</small></p><p>${esc(o.deal)}</p>${n.ended?`<p class="note">Ended ${day(o.ends)}</p>`:o.ends?`<p>Through ${day(o.ends)}</p>`:''}<p class="note">${esc(o.note)}</p>${link}</div>`;
+}
+function hist(p,v){
+  if(!v.past.length)return'';
+  const max=Math.max(...v.past.map(o=>o.each)),low=v.low.each;
+  const rows=[...v.past].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.each-b.each).slice(0,40);
+  return`<details data-h="${esc(p.id)}"${openHist.has(p.id)?' open':''}><summary>Price history (lowest seen: ${money(low)})</summary>${rows.map(o=>`<div class="h"><span>${day(o.date,{month:'short',day:'numeric',year:'2-digit'})}</span><span class="bar${o.each===low?' low':''}" style="width:${Math.max(38,o.each/max*100)}%">${esc(o.store)}</span><span>${money(o.each)}</span></div>`).join('')}</details>`;
+}
+function draw(){
+  if(!items||!offers||!settings)return;
+  const order={buy:0,open:1,wait:2,none:3,new:4};
+  const list=items.map(p=>({p,v:look(p)})).sort((a,b)=>order[a.v.state]-order[b.v.state]||a.p.name.localeCompare(b.p.name));
+  const buy=list.filter(x=>x.v.state==='buy').length,wait=list.filter(x=>x.v.state==='wait').length;
+  $('finding').textContent=!list.length?'What do you want to catch on sale?':buy?`${buy} to buy now${wait?`, ${wait} to wait on`:''}`:wait?'Nothing worth buying yet':`Watching ${list.length} product${list.length>1?'s':''}`;
+  const last=offers.filter(o=>o.current!==false&&chains().includes(o.store)).map(o=>o.date).sort().pop();
+  if(!checking)$('checked').textContent=last?`Prices checked ${day(last,{weekday:'long',month:'long',day:'numeric'})}`:'Prices haven’t been checked at these stores yet.';
+  $('check').hidden=!chains().length||!items.length;
+  const cs=chains();
+  $('where').textContent=cs.length?`Shopping within ${settings.radius||10} miles of ${settings.zip}: ${cs.join(', ')}`:'Enter your ZIP code to pick the stores you shop at.';
+  $('pick').textContent=cs.length?'Change stores':'Choose stores';
+  $('fbox').hidden=list.length<8;if(list.length<8)query=$('find').value='';
+  const q=query.toLowerCase(),hits=list.filter(x=>(x.p.name+' '+x.p.size).toLowerCase().includes(q));
+  const az=[...hits].sort((a,b)=>a.p.name.localeCompare(b.p.name,undefined,{numeric:true}));
+  $('order').hidden=list.length<2;$('order').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.by===sortBy));
+  const a=document.activeElement?.closest?.('#items button'),back=a&&['open','trip','edit','check','price'].map(k=>a.dataset[k]&&`#items [data-${k}="${CSS.escape(a.dataset[k])}"]`).find(Boolean);
+  $('items').innerHTML=!list.length?'<div class="empty"><h2>Your list is empty</h2><p style="margin:8px 0 16px">Add a product you buy often. Its price at each store shows up here after the next check.</p><button class="main" data-new>Add product</button></div>':!hits.length?`<p style="padding:20px 0">No product on your list matches “${esc(query)}”.</p>`:(sortBy==='deals'?Object.keys(GROUPS).map(g=>[GROUPS[g],hits.filter(x=>x.v.state===g),g]):sortBy==='az'?[['',az]]:CATS.map(c=>[c,az.filter(x=>cat(x.p)===c)])).filter(([,xs])=>xs.length).map(([t,xs,g=''])=>`<section>${t?`<h2 class="group">${t}</h2>`:'<div style="height:14px"></div>'}<div class="cards ${g}">${xs.map(x=>item(x.p,x.v)).join('')}</div></section>`).join('');
+  if(back)document.querySelector(back)?.focus({preventScroll:true});
+  const trip=list.filter(x=>x.p.trip),by={};
+  trip.forEach(x=>(by[x.v.best?x.v.best.store:'Any store']??=[]).push(x));
+  $('tripnote').textContent=trip.length?'Each item is under its cheapest store.':'Tap “Add to trip” on a product and it lands here under its cheapest store.';
+  $('stops').innerHTML=Object.entries(by).map(([s,xs])=>`<div><h3>${esc(s)}</h3>${branch(s)?`<p>${esc(branch(s).address)}</p>`:''}${xs.map(({p,v})=>`<label><input type="checkbox" id="got-${esc(p.id)}" data-got="${esc(p.id)}"${p.got?' checked':''}><span>${esc(p.name)}${v.best?`, ${money(v.best.o.each)} each${v.best.o.qty>1?`, buy ${esc(v.best.o.qty)}`:''}`:''}</span></label>`).join('')}</div>`).join('');
+  $('clear').hidden=!trip.some(x=>x.p.got);
+}
+function toast(t,fn){clearTimeout(timer);undo=fn;$('toast').firstElementChild.textContent=t;$('toast').lastElementChild.hidden=!fn;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,8000)}
+const save=async f=>{if(!db)return toast('Can’t save here. Open this page while signed in.');try{await f()}catch(e){toast('That didn’t save. Please try again.')}};
+const strip=p=>{const{id,...r}=p;return r};
+
+function open(p,vals){
+  editing=p?p.id:null;$('ft').textContent=p?'Edit product':'Add product';$('del').hidden=!p;$('err').textContent='';
+  const f=vals||{name:p?.name||'',size:p?.size||'',goal:p?.goal?Number(p.goal).toFixed(2):'',skip:p?skips(p):[],cat:p?.cat||''};
+  $('p-name').value=f.name;$('p-size').value=f.size;$('p-goal').value=f.goal;$('p-cat').innerHTML='<option value="">Choose for me</option>'+CATS.map(c=>`<option>${c}</option>`).join('');$('p-cat').value=f.cat||'';$('p-stores').innerHTML=chains().map((c,i)=>`<label><input type="checkbox" id="s-${i}" value="${esc(c)}"${f.skip.includes(c)?'':' checked'}>${esc(c)}</label>`).join('')||'<p class="sub">Choose your stores first, from the top of the page.</p>';
+  if(!$('dlg').open)$('dlg').showModal();$('p-name').focus();
+}
+const vals=()=>({name:$('p-name').value.trim(),size:$('p-size').value.trim(),goal:$('p-goal').value.trim(),cat:$('p-cat').value,skip:[...$('p-stores').querySelectorAll('input:not(:checked)')].map(x=>x.value)});
+$('add').onclick=()=>open();
+$('cancel').onclick=()=>$('dlg').close();
+$('form').onsubmit=e=>{
+  e.preventDefault();const f=vals(),goal=f.goal?Number(f.goal.replace(/[$,\s]/g,'')):0;
+  if(!f.name)return $('err').textContent='Enter a product name.';
+  if(!(goal>=0))return $('err').textContent='Enter the good price as a number, such as 3.00.';
+  if(chains().length&&f.skip.length>=chains().length)return $('err').textContent='Pick at least one store.';
+  const id=editing,old=id&&items.find(p=>p.id===id);
+  save(async()=>{
+    if(old){const gone=skips(old).filter(c=>!chains().includes(c)),g={name:f.name,size:f.size,goal,cat:f.cat,skip:[...f.skip,...gone]};if(goal!==Number(old.goal))g.goalSuggested=false;await db.doc('products/'+id).update(g)}
+    else await db.doc('products/p'+Date.now().toString(36)).set({name:f.name,size:f.size,goal,cat:f.cat,skip:f.skip,trip:false,got:false,added:today()});
+    $('dlg').close();if(!old)toast('Added. Its prices appear after the next check.');
+  });
+};
+$('del').onclick=()=>{const p=items.find(x=>x.id===editing);if(!p)return;save(async()=>{await db.doc('products/'+p.id).delete();$('dlg').close();toast('Removed '+p.name,()=>save(()=>db.doc('products/'+p.id).set(strip(p))))})};
+$('toast').lastElementChild.onclick=()=>{$('toast').hidden=true;undo&&undo()};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.open){const i=b.dataset.open;openItems.has(i)?openItems.delete(i):openItems.add(i);draw()}
+  if(b.dataset.by){sortBy=b.dataset.by;try{localStorage.setItem('sale-scout-order',sortBy)}catch{}draw()}
+  if(b.dataset.price)openPrice(items.find(p=>p.id===b.dataset.price));
+  if('close'in b.dataset)b.closest('dialog').close();
+  if(b.dataset.check)checkPrices(b.dataset.check);
+  if('new'in b.dataset)open();
+  if(b.dataset.edit)open(items.find(p=>p.id===b.dataset.edit));
+  if(b.dataset.trip){const p=items.find(x=>x.id===b.dataset.trip);save(()=>db.doc('products/'+p.id).update({trip:!p.trip,got:false}))}
+});
+document.addEventListener('change',e=>{const id=e.target.dataset.got;if(id){const c=e.target.checked;save(()=>db.doc('products/'+id).update({got:c}))}});
+document.addEventListener('toggle',e=>{const h=e.target.dataset?.h;if(h)e.target.open?openHist.add(h):openHist.delete(h)},true);
+$('find').oninput=()=>{query=$('find').value.trim();draw()};
+$('clear').onclick=()=>save(async()=>{for(const p of items.filter(p=>p.trip&&p.got))await db.doc('products/'+p.id).update({trip:false,got:false})});
+
+// store finder
+let sample=null,sampleP=Promise.resolve(null),S={zip:'',found:[],sel:new Map(),shown:false},stop=null;
+const sid=x=>(x.chain+' '+x.address).toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,90);
+const key=x=>x.chain.toLowerCase()+'|'+(String(x.address).match(/\d+/)||[''])[0]+'|'+(String(x.address).match(/\d{5}(?!.*\d{5})/)||[''])[0];
+const canon=c=>{const all=[...picked(),...S.found,...(offers||[]).map(o=>({chain:o.store}))].map(x=>x.chain);return all.find(x=>x.toLowerCase()===c.toLowerCase())||c};
+const merge=(a,b)=>{const m=new Map(a.map(x=>[key(x),x]));b.forEach(x=>m.has(key(x))||m.set(key(x),x));return[...m.values()]};
+const rad=()=>Number($('z-rad').value);
+const count=()=>{$('scount').textContent=`${S.sel.size} picked`};
+function rowsOf(xs){return xs.map(x=>{const id=sid(x);return`<label><input type="checkbox" data-s="${esc(id)}"${S.sel.has(id)?' checked':''}><span>${esc(x.name&&x.name!==x.chain?x.name:x.address)}${x.name&&x.name!==x.chain?`<small>${esc(x.address)}</small>`:''}</span><small>${mi(x.miles)}</small></label>`}).join('')}
+function list(){
+  count();$('z-more').hidden=!S.shown||!(sample||helper);
+  if(!S.shown)return $('slist').innerHTML='';
+  const by={};
+  merge(S.found,[...S.sel.values()]).filter(x=>!(x.miles>rad())||S.sel.has(sid(x))).sort((a,b)=>(a.miles??99)-(b.miles??99)).forEach(x=>(by[x.chain]??=[]).push(x));
+  const g=Object.entries(by),n=g.reduce((t,[,x])=>t+x.length,0);
+  $('sstat').textContent=n?`${n} store${n>1?'s':''} within ${rad()} miles of ${S.zip}. Tick the ones to check for sales. Distances are approximate, in a straight line.`:`No stores found within ${rad()} miles of ${S.zip}. Try a longer distance.`;
+  $('slist').innerHTML=g.map(([c,xs])=>`<h3>${esc(c)}</h3>${rowsOf(xs.slice(0,3))}${xs.length>3?`<details${xs.slice(3).some(x=>S.sel.has(sid(x)))?' open':''}><summary>${xs.length-3} more ${esc(c)}</summary>${rowsOf(xs.slice(3))}</details>`:''}`).join('');
+}
+const clean=(a,r)=>(Array.isArray(a)?a:a?.stores||[]).filter(x=>x&&typeof x.chain==='string'&&typeof x.address==='string'&&/\d/.test(x.address)&&Number(x.miles)>=0&&Number(x.miles)<=r*1.1).slice(0,60).map(x=>({chain:canon(x.chain.trim().slice(0,40)),name:String(x.name||'').trim().slice(0,80),address:x.address.trim().slice(0,140),miles:Number(x.miles)}));
+async function find(force){
+  const zip=$('z-zip').value.trim(),r=rad();$('serr').textContent='';
+  if(!/^\d{5}$/.test(zip))return $('serr').textContent='Enter a 5-digit ZIP code.';
+  if(stop)return;
+  if(!db)return $('serr').textContent='Open this page while signed in to search.';
+  const ctl=stop=new AbortController();$('z-go').disabled=$('z-more').disabled=$('z-save').disabled=true;
+  if(zip!==S.zip){S.shown=false;$('slist').innerHTML=''}
+  $('sstat').textContent='Looking for stores…';
+  try{
+    const snap=await db.doc('searches/'+zip).get(),old=snap.exists?snap.data():null;let found=old?[...(old.stores||[])]:[];
+    if(force||!old||old.radius<r){
+      if(!(await canSearch())){if(!found.length)throw{code:'nosearch'}}
+      else{
+        $('sstat').textContent='Searching the web for stores. This can take a minute or two…';
+        const have=found.map(x=>x.chain+', '+x.address).join('\n');
+        const got=clean(await ask({task:'stores',zip,radius:r,have:found.map(x=>x.chain+', '+x.address)},`Search the web for currently open grocery stores, supermarkets, big box stores that sell groceries, warehouse clubs, drugstores and dollar stores within ${r} miles of US ZIP code ${zip}. Cover many different chains, not many branches of one. Only include a store whose street address you found in the search results; never guess an address.${have?'\nThese are already known, so leave them out:\n'+have:''}\nReply with only a JSON array of up to 30 objects: {"chain":"plain brand name, such as Walmart","name":"branch or shopping center name, or empty","address":"street, city, state ZIP","miles":approximate straight-line miles from the center of ZIP ${zip} as a number}. Use [] if you find none.`,{webSearch:true,signal:ctl.signal}),r);
+        if(ctl.signal.aborted)return;
+        found=merge(found,got);
+        if(found.length)await db.doc('searches/'+zip).set({stores:found,radius:Math.max(r,old?.radius||0),date:today()});
+      }
+    }
+    if(ctl.signal.aborted)return;
+    if(zip!==S.zip)S.sel=new Map(zip===settings?.zip?picked().map(x=>[sid(x),x]):[]);
+    S={...S,zip,found,shown:true,max:Math.max(r,old?.radius||0)};list();
+  }catch(e){
+    if(ctl.signal.aborted)return;
+    if(S.shown)list();else $('sstat').textContent='';
+    if(e?.code==='nosearch')$('byhand').open=true;
+    $('serr').textContent=e?.code==='nosearch'?(standalone?'Store search needs the price lookup setup, at the bottom of the page. Or add your stores yourself below.':'Store search isn’t available here. You can add stores yourself below.'):helperMsg(e)?helperMsg(e):e?.code==='not_granted'?'Searching needs your permission. Tap Find stores to try again.':e?.code==='rate_limited'?'You’ve reached a usage limit. Try again later, or add stores yourself below.':'The search didn’t finish. Please try again.';
+  }finally{if(stop===ctl){stop=null;$('z-go').disabled=$('z-more').disabled=$('z-save').disabled=false}}
+}
+function openStores(d){
+  S={zip:'',found:[],sel:new Map(),shown:false};
+  $('z-zip').value=d?.zip??settings?.zip??'';$('z-rad').value=String(d?.radius||settings?.radius||10);
+  $('serr').textContent='';$('sstat').textContent='Enter a ZIP code and how far you’ll travel.';list();
+  $('sd').showModal();
+  if(settings?.zip&&$('z-zip').value===settings.zip)find().then(()=>{if(d?.sel){S.sel=new Map(d.sel);list()}});
+}
+$('pick').onclick=()=>openStores();
+$('sf').onsubmit=e=>{e.preventDefault();find()};
+$('z-more').onclick=()=>find(true);
+$('z-rad').onchange=()=>{if(S.shown){list();if(rad()>(S.max||0))$('sstat').textContent+=' Tap Find stores to search this far out.'}};
+$('z-cancel').onclick=()=>$('sd').close();
+$('sd').addEventListener('close',()=>{if(stop){stop.abort();stop=null;$('z-go').disabled=$('z-more').disabled=$('z-save').disabled=false}});
+$('slist').onchange=e=>{const id=e.target.dataset.s;if(!id)return;const x=[...S.found,...S.sel.values()].find(y=>sid(y)===id);e.target.checked?S.sel.set(id,x):S.sel.delete(id);count();$('serr').textContent=''};
+$('h-add').onclick=()=>{
+  const c=$('h-chain').value.trim(),a=$('h-addr').value.trim(),zip=$('z-zip').value.trim();
+  if(!/^\d{5}$/.test(zip))return $('serr').textContent='Enter a 5-digit ZIP code first.';
+  if(!c||!a)return $('serr').textContent='Enter the store’s name and its street and city.';
+  if(zip!==S.zip)S={zip,found:[],sel:new Map(),shown:true};
+  const x={chain:canon(c),name:'',address:a,miles:null};S.found=[...S.found,x];S.sel.set(sid(x),x);S.shown=true;
+  $('h-chain').value=$('h-addr').value='';$('serr').textContent='';list();
+};
+$('z-save').onclick=()=>{
+  if(!S.shown)return $('serr').textContent='Tap Find stores first.';
+  if($('z-zip').value.trim()!==S.zip)return $('serr').textContent='Tap Find stores to load the new ZIP code.';
+  if(!S.sel.size)return $('serr').textContent='Pick at least one store.';
+  save(async()=>{await db.doc('settings/main').set({zip:S.zip,radius:rad(),picked:[...S.sel.values()]});$('sd').close();toast('Stores saved. New ones show prices after the next check.')});
+};
+
+// lookups: Claude's own web search inside Claude, the person's helper elsewhere
+async function canSearch(){if(standalone)return!!helper;sample??=await sampleP;return!!(sample&&(await sample.limits()).webSearch)}
+async function call(body,cfg=helper,signal){
+  let r;try{r=await fetch(cfg.url,{method:'POST',headers:{'content-type':'application/json','x-app-key':cfg.pass},body:JSON.stringify(body),signal})}catch(e){if(signal?.aborted)throw e;throw{code:'helper',say:'Couldn’t reach your lookup helper. Check your connection and the Worker address.'}}
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401)throw{code:'helper',say:'Your lookup helper didn’t accept the passcode. Check it in Price lookup setup.'};
+  if(!j.ok)throw{code:'helper',say:'Your lookup helper said: '+String(j.error||'Error '+r.status).slice(0,160)};
+  return j;
+}
+const ask=async(job,prompt,o)=>standalone?(await call(job,helper,o.signal)).data:sample.json(prompt,o);
+const helperMsg=e=>e?.code==='helper'?e.say:'';
+
+// quick price check
+const okDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'');
+async function checkPrices(one){
+  if(checking){checking.abort();return}
+  if(!db)return toast('Open this page while signed in to check prices.');
+  const ctl=checking=new AbortController(),todo=items.filter(p=>!one||p.id===one).map(p=>({p,at:chains().filter(c=>!skips(p).includes(c))})).filter(x=>x.at.length);
+  only=one||null;$('check').textContent='Stop';draw();let found=0,kept=0,done=0,msg='';
+  try{
+    $('checked').textContent='Getting ready…';
+    const ok=await canSearch();if(ctl.signal.aborted)return;
+    if(!ok)throw{code:'nosearch'};
+    for(const{p,at}of todo){
+      $('checked').textContent=`Checking ${p.name} (${done+1} of ${todo.length}). This can take a minute or two…`;
+      const places=at.map(c=>{const b=branch(c);return`${c}, ${b?.address||'ZIP '+settings.zip}`}).join('\n');
+      const raw=await ask({task:'prices',today:today(),name:p.name,size:p.size||'',stores:places.split('\n')},`Today is ${today()}. Search the web for the current price and any sale on this exact product at each store below. Look at the stores' own product pages and this week's store ads; an ad may list the product in the fine print under another brand.\nProduct: ${p.name}${p.size?' ('+p.size+')':''}\nStores:\n${places}\nRules: only report a price you saw in the search results for that store and this exact product line. Never guess, and leave the store out if you found no price. Ignore sales that have already ended. "each" is the price of ONE item after any multi-buy deal, so buy one get one free at $6.00 is 3.00 with qty 2, and an $8.00 two-pack is 4.00 with qty 2.\nReply with only a JSON array, [] if nothing was found: {"store":"name exactly as listed before the first comma","each":number,"qty":how many you must buy,"deal":"under 60 characters, such as $6.19, buy one get one free","onSale":true or false,"ends":"YYYY-MM-DD or empty if not stated","note":"under 60 characters: a condition such as a loyalty card, or that the price is undated; else empty","url":"page where you saw it"}`,{webSearch:true,signal:ctl.signal});
+      if(ctl.signal.aborted)return;
+      const got=new Map();
+      (Array.isArray(raw)?raw:raw?.prices||[]).forEach(x=>{
+        const c=at.find(c=>c.toLowerCase()===String(x?.store||'').trim().toLowerCase()),each=Number(x?.each),qty=Math.round(Number(x?.qty))||1,ends=okDate(x?.ends)?x.ends:'';
+        if(!c||!(each>0&&each<1000)||qty<1||qty>24||(ends&&ends<today()))return;
+        if(got.has(c)&&got.get(c).each<=each)return;
+        got.set(c,{product:p.id,store:c,date:today(),status:x.onSale?'sale':'price',each:Math.round(each*100)/100,qty,deal:String(x.deal||'').slice(0,80),...(ends?{ends}:{}),note:['Quick check',String(x.note||'').slice(0,80)].filter(Boolean).join('. '),url:/^https:\/\//.test(x.url||'')?String(x.url).slice(0,500):'',source:'quick'});
+      });
+      for(const c of at){
+        const id=(p.id+'-'+c.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+today()+'-q').slice(0,120),any=offers.some(o=>o.product===p.id&&o.store===c&&o.current!==false),full=offers.some(o=>o.product===p.id&&o.store===c&&o.date===today()&&o.source!=='quick'&&priced(o));
+        if(got.has(c)){await db.doc('offers/'+id).set(got.get(c));full?kept++:found++}
+        else if(!any)await db.doc('offers/'+id).set({product:p.id,store:c,date:today(),status:'unknown',note:'Quick check found no price',source:'quick'});
+      }
+      done++;
+    }
+    msg=found?`Updated ${found} price${found>1?'s':''}.`:kept?'':'No new prices found.';
+    if(kept)msg+=`${msg?' ':''}Kept ${kept} from today’s full check.`;
+  }catch(e){
+    if(!ctl.signal.aborted&&e?.code==='nosearch'&&standalone)openHelper('Set this up to use Check prices. You can also add prices yourself from any product.');else if(!ctl.signal.aborted)msg=e?.code==='nosearch'?'Price checks aren’t available here.':helperMsg(e)?helperMsg(e):e?.code==='not_granted'?'Checking prices needs your permission. Tap Check prices to try again.':e?.code==='rate_limited'?'You’ve reached a usage limit. Try again later.':`The check stopped early${done?`, after ${done} of ${todo.length} products`:''}. Please try again.`;
+  }finally{checking=only=null;$('check').textContent='Check prices';draw();if(ctl.signal.aborted)msg='Check stopped.';if(msg)toast(msg)}
+}
+$('check').onclick=()=>checkPrices();
+
+// prices typed in by hand
+let priceFor=null;
+function openPrice(p){
+  if(!p)return;priceFor=p.id;$('pr-for').textContent=p.name;$('pr-err').textContent='';$('pr-total').value='';$('pr-qty').value='1';$('pr-ends').value='';
+  $('pr-store').innerHTML=chains().filter(c=>!skips(p).includes(c)).map(c=>`<option>${esc(c)}</option>`).join('');$('pr').showModal();
+}
+$('prf').onsubmit=e=>{
+  e.preventDefault();const total=Number($('pr-total').value.replace(/[$,\s]/g,'')),qty=Number($('pr-qty').value.trim()),ends=$('pr-ends').value,store=$('pr-store').value;
+  if(!(total>0&&total<10000))return $('pr-err').textContent='Enter the price as a number, such as 7.00.';
+  if(!(Number.isInteger(qty)&&qty>0&&qty<100))return $('pr-err').textContent='Enter how many you get for that price, such as 1 or 2.';
+  if(ends&&ends<today())return $('pr-err').textContent='That sale has already ended.';
+  save(async()=>{await db.doc('offers/'+(priceFor+'-'+store.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+today()+'-m').slice(0,120)).set({product:priceFor,store,date:today(),status:ends?'sale':'price',each:Math.round(total/qty*100)/100,qty,deal:qty>1?`${qty} for ${money(total)}`:'',...(ends?{ends}:{}),note:'Added by you',source:'seen'});$('pr').close();toast('Price saved.')});
+};
+
+// move the list between copies
+const PATHS=/^(settings\/main|products\/[\w-]{1,80}|offers\/[\w-]{1,160}|searches\/\d{5})$/;
+$('mv-open').onclick=()=>{
+  if(!items||!offers||!settings)return toast('Your list hasn’t loaded yet.');
+  const docs={};if(settings.zip)docs['settings/main']=settings;for(const p of items)docs['products/'+p.id]=strip(p);for(const o of offers)docs['offers/'+o.id]=strip(o);
+  $('mv-out').value=JSON.stringify({app:'sale-scout',v:1,docs});$('mv-in').value='';$('mv-msg').textContent='';$('mv').showModal();
+};
+$('mv-copy').onclick=async()=>{const t=$('mv-out');try{await navigator.clipboard.writeText(t.value);$('mv-msg').textContent='Copied. Open the other copy, choose Move my list, and paste it there.'}catch{t.focus();t.select();$('mv-msg').textContent=document.execCommand?.('copy')?'Copied. Paste it in the other copy.':'The list is selected. Copy it, then paste it in the other copy.'}};
+$('mvf').onsubmit=async e=>{
+  e.preventDefault();const say=t=>$('mv-msg').textContent=t;let j=null;try{j=JSON.parse($('mv-in').value.trim())}catch{}
+  const good=([k,v])=>PATHS.test(k)&&v&&typeof v==='object'&&!Array.isArray(v)&&(!k.startsWith('products/')||typeof v.name==='string')&&(!k.startsWith('offers/')||typeof v.product==='string'&&typeof v.store==='string'&&okDate(v.date))&&(k!=='settings/main'||/^\d{5}$/.test(v.zip)&&Array.isArray(v.picked)&&v.picked.every(x=>typeof x?.chain==='string'&&typeof x.address==='string'));
+  const all=j?.app==='sale-scout'&&j.docs&&typeof j.docs==='object'?Object.entries(j.docs).filter(good).slice(0,5000):[];
+  if(!all.length)return say('That isn’t a Sale Scout list. Use Copy my list in the other copy, then paste all of it here.');
+  if(!db)return say('Open this page while signed in to add a list.');
+  say('Adding…');
+  try{for(const[k,v]of all)await db.doc(k).set(v);const n=all.filter(([k])=>k.startsWith('products/')).length;$('mv').close();toast(`Added ${n} product${n===1?'':'s'}, with stores and prices.`)}catch{say('Some of the list didn’t save. Please try again.')}
+};
+
+// helper setup, outside Claude only
+const CFG='saleScout.helper';
+function openHelper(t){$('hp-url').value=helper?.url||'';$('hp-pass').value=helper?.pass||'';$('hp-msg').textContent=t||'';$('hp-off').hidden=!helper;$('hp').showModal()}
+$('hp-open').onclick=()=>openHelper(helper?'Price lookups are connected.':'');
+$('hp-code').onclick=async()=>{try{const r=await fetch('worker.js');if(!r.ok)throw 0;await navigator.clipboard.writeText(await r.text());$('hp-msg').textContent='Helper code copied.'}catch{$('hp-msg').textContent='Couldn’t copy it here. Open worker.js in your GitHub repository and copy it from there.'}};
+$('hp-off').onclick=()=>{helper=null;try{localStorage.removeItem(CFG)}catch{}$('hp').close();toast('Price lookups disconnected.')};
+$('hpf').onsubmit=async e=>{
+  e.preventDefault();const say=t=>$('hp-msg').textContent=t,url=$('hp-url').value.trim().replace(/\/+$/,''),pass=$('hp-pass').value.trim();
+  if(!/^https:\/\/[^\s/]+/.test(url))return say('Paste the Worker’s address. It starts with https://');
+  if(!pass)return say('Enter the passcode you gave the Worker.');
+  if(/^sk-/.test(pass))return say('That looks like your API key. It belongs only in Cloudflare. Enter your passcode here.');
+  say('Testing…');
+  try{await call({ping:true},{url,pass});helper={url,pass};try{localStorage.setItem(CFG,JSON.stringify(helper))}catch{}$('hp').close();toast('Connected. Check prices is ready.')}catch(x){say(helperMsg(x)||'That didn’t work. Please try again.')}
+};
+
+// the same small database, kept in this browser
+function localDb(){
+  const LS='saleScout.data',read=()=>{try{return JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch{return{}}};
+  let D=read();const subs=new Set(),tell=()=>subs.forEach(f=>f()),copy=v=>JSON.parse(JSON.stringify(v));
+  const put=n=>{localStorage.setItem(LS,JSON.stringify(n));D=n;tell()};
+  addEventListener('storage',e=>{if(e.key===LS){D=read();tell()}});
+  const snap=p=>({id:p.split('/')[1],exists:p in D,data:()=>copy(D[p])}),on=(f,g)=>{const h=()=>f(g());subs.add(h);h();return()=>subs.delete(h)};
+  return{doc:p=>({get:async()=>snap(p),set:async v=>put({...D,[p]:copy(v)}),update:async v=>{if(!(p in D))throw Error('missing');put({...D,[p]:{...D[p],...copy(v)}})},delete:async()=>{const n={...D};delete n[p];put(n)},onSnapshot:f=>on(f,()=>snap(p))}),
+    collection:c=>({onSnapshot:f=>on(f,()=>({docs:Object.keys(D).filter(k=>k.startsWith(c+'/')).map(snap)}))})};
+}
+
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>$('dlg').open?{editing,f:vals()}:$('sd').open?{sd:{zip:$('z-zip').value,radius:rad(),sel:[...S.sel]}}:{});
+let hotDraft=null;const boot=d=>{hotDraft=d?.f||d?.sd?d:null};
+hot?.ready?hot.ready(boot):boot(hot?.data);
+
+const fail=t=>{if(!items){$('finding').textContent='Your list didn’t load';$('checked').textContent=t}};
+const slow=setTimeout(()=>fail('Check your connection, then reopen the page.'),12000);
+(async()=>{
+  for(let i=0;!window.claude?.use&&i<(/\.github\.io$|^localhost$|^$/.test(location.hostname)?0:30);i++)await new Promise(r=>setTimeout(r,100));
+  standalone=!window.claude?.use;
+  if(standalone){
+    db=localDb();$('hp-open').hidden=false;$('where-kept').textContent='Your list is saved on this device.';
+    try{const c=JSON.parse(localStorage.getItem(CFG)||'null');if(/^https:\/\//.test(c?.url))helper=c}catch{}
+    if('serviceWorker'in navigator&&/^http/.test(location.protocol)){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.ready.then(()=>{$('where-kept').textContent='Your list is saved on this device. Ready to open offline.';navigator.storage?.persist?.().catch(()=>{})})}
+  }else db=await window.claude.use('db')??null;
+  if(!db){clearTimeout(slow);return fail('Open this page while signed in to see your products.')}
+  const resume=()=>{if(!hotDraft||!items||!offers||!settings)return;const h=hotDraft;hotDraft=null;h.sd?openStores(h.sd):open(items.find(p=>p.id===h.editing),h.f)};
+  const rows=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+  const bad=()=>{clearTimeout(slow);fail('Please reopen the page to try again.')};
+  db.collection('products').onSnapshot(s=>{clearTimeout(slow);items=rows(s);draw();resume()},bad);
+  db.collection('offers').onSnapshot(s=>{offers=rows(s);draw();resume()},bad);
+  db.doc('settings/main').onSnapshot(s=>{settings=s.exists?s.data():{};draw();resume()},()=>{settings??={};draw()});
+  if(!standalone){sampleP=window.claude.use('sample').catch(()=>null);sampleP.then(x=>{sample=x;$('z-more').hidden=!S.shown||!x})}
+})();
+}
+</script>
+</body>
+</html>

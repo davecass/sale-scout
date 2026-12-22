@@ -1,0 +1,13 @@
+{
+  "name": "Sale Scout",
+  "short_name": "Sale Scout",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2443a6",
+  "theme_color": "#2443a6",
+  "icons": [
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
